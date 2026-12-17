@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+dist/
+build/
+*.egg-info/
+.pytest_cache/
+
+# Local / env / scratch
+.env
+.env.local
+.DS_Store
+Thumbs.db
+eval/results/*.tmp

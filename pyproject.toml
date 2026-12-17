@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "circuit-sprite"
+version = "0.1.0"
+description = "电路精灵：面向嘉立创 EDA 专业版的原理图拓扑巡检、故障注入实验室与量化评测套件"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+circuit-sprite = "circuit_sprite.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
