@@ -3,21 +3,27 @@
 Each non-empty line has the shape:
     { "type": "TYPE", "id": "ID", "ticket": 1 }||{ "key": "value" }|
 Records with the same (doc_uuid, type, id) keep the highest ticket.
-Inner payload `""` marks a deleted record.
+An empty payload or `""` marks a deleted record.
 """
 
 from __future__ import annotations
 
 import json
 from pathlib import Path
+from collections import defaultdict
 from typing import Any
+
+
+from .symbols import resolve_component
 
 
 def parse_v3_log(text: str) -> list[dict[str, Any]]:
     """Replay a V3 log stream and return live records grouped by document section."""
     current_doc_uuid = ""
     current_doc_type = ""
-    latest: dict[tuple[str, str, str], tuple[int, str, Any]] = {}
+    client = ""
+    latest = {}
+    deleted = set()
 
     for raw_line in text.splitlines():
         line = raw_line.strip()
@@ -33,18 +39,22 @@ def parse_v3_log(text: str) -> list[dict[str, Any]]:
         ticket = int(meta.get("ticket", 0))
 
         if rec_type in ("DOCHEAD", "DOCTYPE") and isinstance(data, dict):
+            client = str(data.get("client", ""))
             current_doc_uuid = str(data.get("uuid") or rec_id)
             current_doc_type = str(data.get("docType") or data.get("type") or "")
             continue
 
-        key = (current_doc_uuid, rec_type, rec_id)
+        if rec_type == "DELETE_DOC":
+            deleted.add((current_doc_type, current_doc_uuid))
+            continue
+        key = (current_doc_type, current_doc_uuid, rec_type, rec_id)
         prev = latest.get(key)
-        if prev is None or ticket >= prev[0]:
-            latest[key] = (ticket, current_doc_type, data)
+        if prev is None or ticket > prev[0] or (ticket == prev[0] and client <= prev[1]):
+            latest[key] = (ticket, client, data)
 
     live: list[dict[str, Any]] = []
-    for (doc_uuid, rec_type, rec_id), (ticket, doc_type, data) in latest.items():
-        if data == "" or data is None:
+    for (doc_type, doc_uuid, rec_type, rec_id), (ticket, _, data) in latest.items():
+        if (doc_type, doc_uuid) in deleted or data == "" or data is None:
             continue
         live.append(
             {
@@ -60,52 +70,50 @@ def parse_v3_log(text: str) -> list[dict[str, Any]]:
 
 
 def parse_esch2(path: Path) -> dict[str, Any]:
-    """Parse a single .esch2 file (or the first .esch2 inside a directory)."""
-    target = path
-    if path.is_dir():
-        candidates = sorted(path.rglob("*.esch2"))
-        if not candidates:
-            raise FileNotFoundError(f"No .esch2 found under {path}")
-        target = candidates[0]
-
-    records = parse_v3_log(target.read_text(encoding="utf-8"))
-    counts: dict[str, int] = {}
-    wire_groups: dict[str, dict[str, Any]] = {}
-
-    for rec in records:
-        if rec["doc_type"] != "SCH_PAGE":
-            continue
-        rec_type = rec["type"]
-        counts[rec_type] = counts.get(rec_type, 0) + 1
-        if rec_type == "WIRE":
-            wire_groups.setdefault(
-                rec["id"], {"id": rec["id"], "net": None, "segments": []}
-            )
+    """Read one page file or all page files within one project."""
+    files = sorted(path.rglob("*.esch2")) if path.is_dir() else [path]
+    if not files:
+        raise FileNotFoundError(f"No .esch2 found under {path}")
+    records = parse_v3_log("\n".join(f.read_text(encoding="utf-8-sig") for f in files))
+    counts = defaultdict(int)
+    groups = {}
+    attrs = defaultdict(dict)
+    symbols = defaultdict(list)
+    pages = []
+    result = {"file": str(path), "sch_page_counts": counts, "components": [],
+              "nets": [], "attrs": [], "warnings": []}
 
     for rec in records:
-        if rec["doc_type"] != "SCH_PAGE" or not isinstance(rec["data"], dict):
+        doc, uid, kind, rid, data = (rec[k] for k in ("doc_type", "doc_uuid", "type", "id", "data"))
+        if not isinstance(data, dict):
             continue
-        data = rec["data"]
-        if rec["type"] == "LINE":
-            group_id = data.get("lineGroup")
-            if group_id in wire_groups:
-                wire_groups[group_id]["segments"].append(
-                    {
-                        "id": rec["id"],
-                        "startX": data.get("startX"),
-                        "startY": data.get("startY"),
-                        "endX": data.get("endX"),
-                        "endY": data.get("endY"),
-                        "yAxisDirection": data.get("yAxisDirection", "down"),
-                    }
-                )
-        elif rec["type"] == "ATTR" and data.get("key") == "NET":
-            parent_id = data.get("parentId")
-            if parent_id in wire_groups:
-                wire_groups[parent_id]["net"] = data.get("value")
+        if kind == "ATTR" and "key" in data:
+            attrs[doc, uid, data.get("parentId")][data["key"]] = data.get("value")
+        if doc == "SYMBOL":
+            pins = symbols[uid]
+            if kind == "PIN":
+                pins.append((rid, data))
+        elif doc == "SCH_PAGE":
+            counts[kind] += 1
+            if kind == "WIRE":
+                groups[uid, rid] = {"page": uid, "id": rid, "net": None, "segments": []}
+            elif kind in ("NET", "ATTR"):
+                result["nets" if kind == "NET" else "attrs"].append(
+                    {**data, "page": uid, "id": rid})
+            elif kind in ("LINE", "COMPONENT"):
+                pages.append((uid, kind, rid, data))
 
-    return {
-        "file": str(target),
-        "sch_page_counts": counts,
-        "wires": list(wire_groups.values()),
-    }
+    for uid, kind, rid, data in pages:
+        if kind == "COMPONENT":
+            result["components"].append(resolve_component(
+                uid, rid, data, attrs, symbols, result["warnings"]))
+        elif (uid, data.get("lineGroup")) in groups:
+            groups[uid, data["lineGroup"]]["segments"].append({
+                "id": rid, "startX": data.get("startX"), "startY": data.get("startY"),
+                "endX": data.get("endX"), "endY": data.get("endY"),
+                "yAxisDirection": data.get("yAxisDirection", "down"),
+            })
+    for (uid, rid), group in groups.items():
+        group["net"] = attrs["SCH_PAGE", uid, rid].get("NET")
+    result["wires"] = list(groups.values())
+    return result
