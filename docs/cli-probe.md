@@ -2,7 +2,7 @@
 
 - **实测日期**：2026-12-18
 - **系统环境**：Windows 11 x64，Python `3.13.9`，Git `2.56.1.windows.1`
-- **安装路径**：`<EDA_HOME>/  lceda-pro.exe`（已自动加入系统 `PATH`）
+- **安装路径**：`<EDA_HOME>/lceda-pro.exe`（已自动加入系统 `PATH`）
 - **客户端版本**：`JLCEDA Pro 4.1.128.eafc08c8`（`version` 文件：`v41.2.1-jlc-sa-win-x64.6`）
 - **运行模式**：`HALF_OFFLINE`（默认，`mode query` 返回）
 
@@ -20,7 +20,7 @@
 
 ## 2. 已验证的关键 API 与产物
 
-- **创建工程**：`eda.dmt_Project.createProject(..., 'eprj3')` -> 落盘在 `<Documents>/              LCEDA-Pro\projects\<name>\`（内含 `<name>.eprj3` 清单文件、`sch/`、`pcb/`、`panel/` 与 `eprj3-intro.md`）。
+- **创建工程**：`eda.dmt_Project.createProject(..., 'eprj3')` -> 落盘在 `<Documents>/LCEDA-Pro\projects\<name>\`（内含 `<name>.eprj3` 清单文件、`sch/`、`pcb/`、`panel/` 与 `eprj3-intro.md`）。
 - **打开图页**：`eda.dmt_EditorControl.openDocument(pageUuid)` 后**必须**调用 `eda.dmt_EditorControl.waitForDocumentReady(tabId || pageUuid)`（不传参数会报 `INVALID_PARAM`）。
 - **创建与读取导线**：
   - `eda.sch_PrimitiveWire.create([[100, 100, 300, 100], [300, 100, 300, 200]], 'NET_PROBE')` -> 返回 `id: "8d529e324eeddddc"`，`getState_Line()` 返回 `[[300,200,300,100],[300,100,100,100]]`。

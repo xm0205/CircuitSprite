@@ -60,3 +60,30 @@ python -m circuit_sprite inspect examples/minimal_probe/sch/Schematic2/P1.esch2
 $env:PYTHONPATH = "src"
 python -m unittest discover -s tests -v
 ```
+
+## 安装和三个基线案例
+
+安装 Python 3.11 或更高版本。克隆仓库，在根目录运行 PowerShell。直接加载源码，无第三方运行依赖。
+
+
+
+```powershell
+$env:PYTHONPATH = "src"
+$sample = "examples/minimal_probe/sch/Schematic2/P1.esch2"
+python -m circuit_sprite trace $sample --net NET_PROBE --start 100 100 --end 300 200
+python -m circuit_sprite trace $sample --net NET_PROBE --start 100 100 --end 300 200 --drop-segment 6fb88a9c73b374b4
+python -m circuit_sprite trace $sample --net NOT_A_NET --start 100 100 --end 300 200
+python -m unittest discover -s tests -v
+```
+
+预期：正常可达并返回两段路径；注入断路不可达且原始图纸不变；无效网络明确报错、退出码2。Python 3.11+，无需第三方依赖。
+
+## 架构与开发规范
+
+CLI 负责参数和 JSON 输出。解析层按图页重放日志。追踪层只消费解析结果。设计要求须独立提供，禁止从待测连接生成真值。实验室使用副本，测试不修改原件。
+
+每次提交只处理一个功能。先写回归用例，再运行全套测试。发布前检查历史中的个人路径、密钥、账号标识及素材来源。私有工程、盲测答案和本机索引不得提交。
+
+## 阶段记录
+
+2026-12-30 复核基线，保留两笔原始开发记录的作者、时间与顺序。公开版本已替换本机目录与工程账号标识，提交哈希随之改变。阶段以[验收表](docs/acceptance.md)为准，立项书保留原始设想。
