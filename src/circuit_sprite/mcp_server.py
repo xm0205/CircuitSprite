@@ -21,7 +21,10 @@ def main():
             raise
         parser.error('Install with python -m pip install ".[mcp]"')
 
-    parsed = parse_esch2(args.project)
+    try:
+        parsed = parse_esch2(args.project)
+    except (ValueError, OSError) as exc:
+        parser.error(str(exc))
     design = json.loads(args.design.read_text(encoding="utf-8-sig"))
     report = check(parsed, design)
     pins = report["pins"]

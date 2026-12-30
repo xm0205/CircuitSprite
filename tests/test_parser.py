@@ -49,3 +49,31 @@ class ParserTests(unittest.TestCase):
         pin, = parsed["components"][0]["pins"]
         self.assertEqual((pin["number"], pin["x"], pin["y"]), ("1", 104, 53))
         self.assertIn("unknown", parsed["warnings"][0])
+
+    def test_corrupt_record_reports_line(self):
+        for record in ("truncated", "[]||{}|", "{BROKEN}||{}|",
+                       row("WIRE", "w", {}, True), row("LINE", [], {})):
+            with self.subTest(record=record), self.assertRaisesRegex(ValueError, "line 2"):
+                parse_v3_log(head("a") + record)
+
+    def test_no_document_leak_across_files(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "a.esch2").write_text(head("a") + row("WIRE", "w", {}))
+            (root / "b.esch2").write_text(row("LINE", "l", {"lineGroup": "w"}))
+            with self.assertRaisesRegex(ValueError, "b.esch2.*line 1"):
+                parse_esch2(root)
+
+    def test_inspect_failure_is_actionable(self):
+        from contextlib import redirect_stderr
+        from io import StringIO
+        from circuit_sprite.cli import main
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "bad.esch2"
+            path.write_text(head("a") + "{BROKEN}||{}|")
+            errors = StringIO()
+            with redirect_stderr(errors), self.assertRaises(SystemExit) as exc:
+                main(["inspect", str(path)])
+            self.assertEqual(exc.exception.code, 2)
+            self.assertIn("bad.esch2: line 2", errors.getvalue())
+            self.assertNotIn("Traceback", errors.getvalue())

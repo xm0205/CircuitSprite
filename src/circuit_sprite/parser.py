@@ -17,33 +17,53 @@ from typing import Any
 from .symbols import resolve_component
 
 
+def _section_records(text: str, source: str):
+    """Document context is local to a file, even when symbol histories are shared."""
+    current_doc_uuid = current_doc_type = client = ""
+    for number, raw_line in enumerate(text.splitlines(), 1):
+        line = raw_line.strip()
+        if not line:
+            continue
+        where = f"{source}: line {number}"
+        meta_str, sep, data_str = line.partition("||")
+        if not sep:
+            raise ValueError(f"{where}: missing record separator")
+        data_str = data_str.removesuffix("|")
+        try:
+            meta = json.loads(meta_str)
+            data = json.loads(data_str) if data_str.strip() else None
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"{where}: invalid JSON ({exc.msg})") from None
+        if not isinstance(meta, dict):
+            raise ValueError(f"{where}: expected record metadata object")
+        rec_type, rec_id, ticket = meta.get("type"), meta.get("id"), meta.get("ticket")
+        if not isinstance(rec_type, str) or not rec_type or type(ticket) is not int or ticket < 0:
+            raise ValueError(f"{where}: invalid record type or ticket")
+        if rec_type in ("DOCHEAD", "DOCTYPE"):
+            if not isinstance(data, dict):
+                raise ValueError(f"{where}: invalid document header")
+            client = str(data.get("client", ""))
+            current_doc_uuid = data.get("uuid") or rec_id
+            current_doc_type = data.get("docType") or data.get("type")
+            if not all(isinstance(v, str) and v for v in (current_doc_uuid, current_doc_type)):
+                raise ValueError(f"{where}: missing document identity")
+            continue
+        if not current_doc_uuid:
+            raise ValueError(f"{where}: missing document header")
+        if rec_type != "DELETE_DOC" and (not isinstance(rec_id, str) or not rec_id):
+            raise ValueError(f"{where}: invalid record ID")
+        yield current_doc_type, current_doc_uuid, client, rec_type, rec_id, ticket, data
+
+
 def parse_v3_log(text: str) -> list[dict[str, Any]]:
     """Replay a V3 log stream and return live records grouped by document section."""
-    current_doc_uuid = ""
-    current_doc_type = ""
-    client = ""
+    return _replay(_section_records(text, "log"))
+
+
+def _replay(records):
     latest = {}
     deleted = set()
-
-    for raw_line in text.splitlines():
-        line = raw_line.strip()
-        if not line or "||" not in line:
-            continue
-        meta_str, data_str = line.split("||", 1)
-        if data_str.endswith("|"):
-            data_str = data_str[:-1]
-        meta = json.loads(meta_str)
-        data = None if not data_str.strip() else json.loads(data_str)
-        rec_type = str(meta.get("type", ""))
-        rec_id = str(meta.get("id", ""))
-        ticket = int(meta.get("ticket", 0))
-
-        if rec_type in ("DOCHEAD", "DOCTYPE") and isinstance(data, dict):
-            client = str(data.get("client", ""))
-            current_doc_uuid = str(data.get("uuid") or rec_id)
-            current_doc_type = str(data.get("docType") or data.get("type") or "")
-            continue
-
+    for current_doc_type, current_doc_uuid, client, rec_type, rec_id, ticket, data in records:
         if rec_type == "DELETE_DOC":
             deleted.add((current_doc_type, current_doc_uuid))
             continue
@@ -74,7 +94,8 @@ def parse_esch2(path: Path) -> dict[str, Any]:
     files = sorted(path.rglob("*.esch2")) if path.is_dir() else [path]
     if not files:
         raise FileNotFoundError(f"No .esch2 found under {path}")
-    records = parse_v3_log("\n".join(f.read_text(encoding="utf-8-sig") for f in files))
+    records = _replay(record for f in files
+                      for record in _section_records(f.read_text(encoding="utf-8-sig"), f.name))
     counts = defaultdict(int)
     groups = {}
     attrs = defaultdict(dict)

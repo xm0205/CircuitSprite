@@ -50,7 +50,10 @@ def main():
     args = parser.parse_args()
     if args.output.suffix.lower() != ".html":
         parser.error("--output must be an .html file")
-    html = render(parse_esch2(args.project), json.loads(args.design.read_text(encoding="utf-8-sig")), args.svg)
+    try:
+        html = render(parse_esch2(args.project), json.loads(args.design.read_text(encoding="utf-8-sig")), args.svg)
+    except (ValueError, OSError) as exc:
+        parser.error(str(exc))
     args.output.write_text(html, encoding="utf-8")
 
 

@@ -57,7 +57,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "inspect":
         from .parser import parse_esch2
 
-        print(json.dumps(parse_esch2(args.path), ensure_ascii=False, indent=2))
+        try:
+            result = parse_esch2(args.path)
+        except (ValueError, OSError, KeyError, TypeError) as exc:
+            parser.error(str(exc))
+        print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0
 
     parser.print_help()
