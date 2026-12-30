@@ -77,3 +77,26 @@ class ParserTests(unittest.TestCase):
             self.assertEqual(exc.exception.code, 2)
             self.assertIn("bad.esch2: line 2", errors.getvalue())
             self.assertNotIn("Traceback", errors.getvalue())
+
+    def test_reject_invalid_payload_and_reference_types(self):
+        for record in (row("WIRE", "bridge", []), row("WIRE", "bridge", None),
+                       row("ATTR", "a", {"key": "NET", "parentId": []}),
+                       row("ATTR", "a", {"key": [], "parentId": "w"}),
+                       row("LINE", "l", {"lineGroup": []})):
+            with self.subTest(record=record), self.assertRaisesRegex(ValueError, "line 2"):
+                parse_v3_log(head("A") + record)
+
+    def test_reject_ambiguous_json(self):
+        for record in ('{"type":"WIRE","id":"w","ticket":1,"ticket":0}||{}|',
+                       '{"type":"LINE","id":"l","ticket":1}||{"x":1,"x":2}|',
+                       row("LINE", "l", {"startX": float("nan")}),
+                       row("LINE", "l", {"startX": float("inf")}),
+                       '{"type":"LINE","id":"l","ticket":1}||{"x":1e400}|'):
+            with self.subTest(record=record), self.assertRaisesRegex(ValueError, "line 2"):
+                parse_v3_log(head("A") + record)
+
+    def test_orphan_wire_segment_warns(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "page.esch2"
+            path.write_text(head("A") + row("LINE", "l", {"lineGroup": "missing"}))
+            self.assertEqual(parse_esch2(path)["warnings"], ["A/l: unresolved wire missing"])

@@ -9,12 +9,31 @@ An empty payload or `""` marks a deleted record.
 from __future__ import annotations
 
 import json
+from math import isfinite
 from pathlib import Path
 from collections import defaultdict
 from typing import Any
 
 
 from .symbols import resolve_component
+
+
+def _unique_object(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("duplicate object key")
+    return result
+
+
+def _finite_number(text):
+    value = float(text)
+    if not isfinite(value):
+        raise ValueError("non-finite number")
+    return value
+
+
+_decoder = json.JSONDecoder(object_pairs_hook=_unique_object, parse_constant=_finite_number,
+                            parse_float=_finite_number)
 
 
 def _section_records(text: str, source: str):
@@ -30,10 +49,10 @@ def _section_records(text: str, source: str):
             raise ValueError(f"{where}: missing record separator")
         data_str = data_str.removesuffix("|")
         try:
-            meta = json.loads(meta_str)
-            data = json.loads(data_str) if data_str.strip() else None
-        except json.JSONDecodeError as exc:
-            raise ValueError(f"{where}: invalid JSON ({exc.msg})") from None
+            meta = _decoder.decode(meta_str)
+            data = _decoder.decode(data_str) if data_str.strip() else None
+        except ValueError as exc:
+            raise ValueError(f"{where}: invalid JSON ({exc})") from None
         if not isinstance(meta, dict):
             raise ValueError(f"{where}: expected record metadata object")
         rec_type, rec_id, ticket = meta.get("type"), meta.get("id"), meta.get("ticket")
@@ -52,6 +71,12 @@ def _section_records(text: str, source: str):
             raise ValueError(f"{where}: missing document header")
         if rec_type != "DELETE_DOC" and (not isinstance(rec_id, str) or not rec_id):
             raise ValueError(f"{where}: invalid record ID")
+        if data_str.strip() and data != "" and rec_type in {"WIRE", "LINE", "COMPONENT", "PIN", "NET", "ATTR"}:
+            if not isinstance(data, dict):
+                raise ValueError(f"{where}: expected {rec_type} object")
+            for key in ("parentId", "key", "lineGroup"):
+                if key in data and not isinstance(data[key], str):
+                    raise ValueError(f"{where}: invalid {rec_type}.{key}")
         yield current_doc_type, current_doc_uuid, client, rec_type, rec_id, ticket, data
 
 
@@ -134,6 +159,8 @@ def parse_esch2(path: Path) -> dict[str, Any]:
                 "endX": data.get("endX"), "endY": data.get("endY"),
                 "yAxisDirection": data.get("yAxisDirection", "down"),
             })
+        elif data.get("lineGroup"):
+            result["warnings"].append(f"{uid}/{rid}: unresolved wire {data['lineGroup']}")
     for (uid, rid), group in groups.items():
         group["net"] = attrs["SCH_PAGE", uid, rid].get("NET")
     result["wires"] = list(groups.values())
