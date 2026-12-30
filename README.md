@@ -49,3 +49,14 @@ python -m circuit_sprite inspect examples/minimal_probe/sch/Schematic2/P1.esch2
 ## 开源协议
 
 [MIT](LICENSE)
+
+## 参赛验收与开发记录
+
+#嘉立创EDA AI生态热身赛
+
+详见 [目标验收表](docs/acceptance.md)。第一阶段实际 EDA 样例的端点路径追踪、内存断路注入与回归测试，原图不改；最终三份独立 EDA 工程尚待制作。
+
+```powershell
+$env:PYTHONPATH = "src"
+python -m unittest discover -s tests -v
+```
