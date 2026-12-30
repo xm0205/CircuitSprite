@@ -1,0 +1,54 @@
+{
+  "name": "CircuitSpriteLED",
+  "owner_uuid": "",
+  "creator_uuid": "",
+  "modifier_uuid": "",
+  "content": "CircuitSprite LED topology",
+  "archive": false,
+  "cbb_project": 0,
+  "thumb": "",
+  "ticket": 1,
+  "g_ticket": 1,
+  "boards": [],
+  "block_symbol_attrs_groups": {},
+  "default_sheet": "abc0000000000002",
+  "branch_uuid": "",
+  "pcb_count": 0,
+  "format": "folder",
+  "profile": {
+    "boards": {},
+    "schematics": {
+      "abc0000000000001": {
+        "uuid": "abc0000000000001",
+        "name": "LED",
+        "board": "",
+        "source": "",
+        "updateTime": 1798617994613,
+        "version": "1798617994613"
+      }
+    },
+    "sheets": {
+      "abc0000000000002": {
+        "uuid": "abc0000000000002",
+        "title": "P1",
+        "schematic_uuid": "abc0000000000001",
+        "zIndex": 1,
+        "source": "",
+        "updateTime": 1798617994613,
+        "version": "1798617994613"
+      }
+    },
+    "pcbs": {},
+    "panels": {},
+    "blockSymbols": {},
+    "owner": {
+      "uuid": ""
+    },
+    "simSchematics": {},
+    "simulations": {}
+  },
+  "config": {
+    "defaultSheet": "abc0000000000002",
+    "settings": {}
+  }
+}
