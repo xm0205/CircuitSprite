@@ -112,7 +112,15 @@ def check(parsed, design):
             start = known[0]
             edges = route(graph, pins[start], pins[target])
             if edges is None:
-                issues.append(dict(kind="open", pins=[start, target], expected=net))
+                issue = dict(kind="open", pins=[start, target], expected=net)
+                for origin in (start, target):
+                    at = pins[origin]
+                    candidates = [e for e in graph[at] if e["segment_id"] is not None
+                                  and e["end"] not in pins.values() and len(graph[e["end"]]) == 1]
+                    if len(candidates) == 1:
+                        issue["stub"] = candidates[0]
+                        break
+                issues.append(issue)
             else:
                 paths.append(dict(pins=[start, target], edges=edges))
     values = design.get("values", {})
@@ -130,6 +138,7 @@ def check(parsed, design):
                                id=part["id"], expected=expected, actual=actual,
                                pins=[n for n in pins if n.startswith(ref + ".")]))
     seen = {}
+    shorts = {}
     for name, net in assigned.items():
         if name not in pins:
             continue
@@ -138,10 +147,12 @@ def check(parsed, design):
                 continue
             edges = route(graph, pins[other], pins[name])
             if edges is not None:
-                issues.append(dict(kind="short", pins=[other, name],
-                                   expected=[group, net], edges=edges))
-                break
+                pair = (group, net)
+                if pair not in shorts or len(edges) < len(shorts[pair]["edges"]):
+                    shorts[pair] = dict(kind="short", pins=[other, name],
+                                        expected=[group, net], edges=edges)
         seen[name] = net
+    issues.extend(shorts.values())
     allowed = design.get("allow_floating", [])
     if not isinstance(allowed, list) or any(n in assigned for n in allowed):
         raise ValueError("Allowed floating pins must be separate from required pins")

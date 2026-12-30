@@ -40,6 +40,8 @@ const board=$("board"),pages=$("pages"),play=$("play"),statusText=$("status");
 const pins=Object.entries(report.pins);
 const affected=new Set(report.issues.flatMap(issue=>issue.pins||[]));
 const steps=report.paths.flatMap(path=>path.edges.filter(e=>e.segment_id!=null));
+const stub=report.issues.find(i=>i.stub)?.stub;
+if(stub)steps.push(stub);
 const pageIds=new Set([...wires.map(w=>w.page),...pins.map(([,p])=>p[0])]);
 for(const id of pageIds) pages.add(new Option(id,id));
 let marker,frame=null,index=0,progress=0,last=0;
@@ -108,7 +110,8 @@ function tick(now){
     if(index===steps.length){
       pause();play.textContent="重新巡检";statusText.textContent="路径回放完成";
       const first=pins.find(([name])=>affected.has(name));
-      if(first){move(first[1]);statusText.textContent+=" · 请检查 "+first[0]}
+      if(stub){statusText.textContent="悬空线端 · "+stub.segment_id+" ("+stub.end.slice(1).join(", ")+")，请核实连接"}
+      else if(first){move(first[1]);statusText.textContent+=" · 请检查 "+first[0]}
       return;
     }
   }
@@ -129,7 +132,8 @@ $("summary").textContent=report.issues.length+" 项巡检异常";
 for(const issue of report.issues){
   const names=issue.pins||[];
   const title={floating:"必要引脚悬空",open:"断线",short:"意外并网",value_mismatch:"属性值不符"}[issue.kind]||issue.kind;
-  entry("issues",title+" · "+names.join(" / "),names.map(name=>report.pins[name]).find(Boolean));
+  const detail=issue.kind==="value_mismatch"?issue.component+" · "+issue.actual+"，预期 "+issue.expected:names.join(" / ");
+  entry("issues",title+" · "+detail,issue.stub?.end||names.map(name=>report.pins[name]).find(Boolean));
 }
 for(const path of report.paths)entry("routes",path.pins.join(" — "),report.pins[path.pins[0]]);
 for(const note of report.pending)entry("pending",note);

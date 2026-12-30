@@ -34,6 +34,7 @@ class AuditTests(unittest.TestCase):
         page = self.data["wires"][0]["page"]
         self.data["wires"].append(wire("bridge", (180, 200), (220, 200), page))
         r = check(self.data, self.design)
+        self.assertEqual(len(r["issues"]), 1)
         self.assertEqual(r["issues"][0]["kind"], "short")
         self.assertIn("bridge", [e["segment_id"] for e in r["issues"][0]["edges"]])
 
@@ -74,6 +75,8 @@ class AuditTests(unittest.TestCase):
                 page = create(ROOT / "examples/led", Path(folder) / fault, fault)
                 report = check(parse_esch2(page), self.design)
                 self.assertIn(expected, [issue["kind"] for issue in report["issues"]])
+                if fault == "open":
+                    self.assertEqual(report["issues"][-1]["stub"]["end"][1:], (260, 200))
 
     def test_eda_pin_measurements(self):
         from circuit_sprite.symbols import resolve_component
