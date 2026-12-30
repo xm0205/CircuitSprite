@@ -4,6 +4,9 @@ from math import isfinite
 
 
 def trace_net(schematic, net, start, end, drop_segment=None):
+    pages = {w.get("page") for w in schematic["wires"] if w["net"] == net and w["segments"]}
+    if len(pages) > 1:
+        raise ValueError("trace requires a single page per net; use audit for cross-page labels")
     edges = []
     for wire in schematic["wires"]:
         if wire["net"] != net:

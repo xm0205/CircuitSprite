@@ -1,5 +1,6 @@
 """Audit independent pin groups against observed geometry and explicit labels."""
 from collections import defaultdict, deque
+from fractions import Fraction
 from math import isfinite
 
 
@@ -30,12 +31,18 @@ def build_graph(wires, points, scopes):
 
     for a, b, sid, wire in segments:
         page, x, y = a
-        dx, dy = b[1] - x, b[2] - y
+        # Bounds alone suffice on axis-aligned segments. Use the written decimal
+        # coordinates on diagonals so a near miss never becomes a junction.
+        diagonal = x != b[1] and y != b[2]
+        if diagonal:
+            x0, y0 = Fraction(str(x)), Fraction(str(y))
+            dx, dy = Fraction(str(b[1])) - x0, Fraction(str(b[2])) - y0
         # Only explicit endpoints or pins split a line. Interior crossings stay separate.
         cuts = sorted(p for p in points if p[0] == page
                       and min(x, b[1]) <= p[1] <= max(x, b[1])
                       and min(y, b[2]) <= p[2] <= max(y, b[2])
-                      and (p[1] - x) * dy == (p[2] - y) * dx)
+                      and (not diagonal or (Fraction(str(p[1])) - x0) * dy
+                           == (Fraction(str(p[2])) - y0) * dx))
         for u, v in zip(cuts, cuts[1:]):
             connect(u, v, sid, wire["id"])
         name = wire.get("net")
@@ -75,9 +82,25 @@ def check(parsed, design):
         raise ValueError("Expected a nonempty nets object")
     pins = {}
     pending = list(parsed["warnings"])
+    references = defaultdict(list)
+    for part in parsed["components"]:
+        ref = part["attrs"].get("Designator")
+        if ref:
+            references[ref].append(part)
+    ambiguous = set()
+    for ref, parts in references.items():
+        if len(parts) < 2:
+            continue
+        ids = {part.get("partId") for part in parts}
+        symbols = {part.get("symbol") for part in parts}
+        if len(ids) != len(parts) or not all(ids) or len(symbols) != 1 or not all(symbols):
+            ambiguous.add(ref)
+            pending.append(f"Duplicate designator {ref}")
     duplicate = set()
     for component in parsed["components"]:
         ref = component["attrs"].get("Designator")
+        if ref in ambiguous:
+            continue
         for pin in component["pins"]:
             if not ref or not pin["number"]:
                 pending.append(f"Unidentified pin {component['id']}/{pin['id']}")
@@ -127,7 +150,7 @@ def check(parsed, design):
     if not isinstance(values, dict):
         raise ValueError("Expected values object")
     for ref, expected in values.items():
-        matches = [c for c in parsed["components"] if c["attrs"].get("Designator") == ref]
+        matches = references[ref]
         if len(matches) != 1 or not matches[0]["attrs"].get("Value"):
             pending.append(f"Missing or ambiguous value for {ref}")
             continue
@@ -154,7 +177,9 @@ def check(parsed, design):
         seen[name] = net
     issues.extend(shorts.values())
     allowed = design.get("allow_floating", [])
-    if not isinstance(allowed, list) or any(n in assigned for n in allowed):
+    if not isinstance(allowed, list) or any(not isinstance(n, str) or not n.strip() for n in allowed):
+        raise ValueError("Expected allow_floating to list nonempty pin names")
+    if any(n in assigned for n in allowed):
         raise ValueError("Allowed floating pins must be separate from required pins")
     for name in sorted(set(allowed) - pins.keys()):
         pending.append(f"Unresolved allow_floating pin {name}")

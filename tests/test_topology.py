@@ -96,3 +96,31 @@ class AuditTests(unittest.TestCase):
                 symbols = {"S": [("p", {"x": -20, "y": 0})]}
                 pin = resolve_component("P", "R1", part, defaultdict(dict), symbols, [])["pins"][0]
                 self.assertEqual((pin["x"], pin["y"]), position)
+
+    def test_diagonal_branch_decimal_and_near_miss(self):
+        for y, expected in [(0.1, True), (0.10000000000001, False)]:
+            wires = [wire("main", (0, 0), (0.9, 0.3)), wire("tap", (0.3, y), (0.3, 1))]
+            g = build_graph(wires, set(), {})
+            self.assertEqual(route(g, ("P", 0, 0), ("P", 0.3, 1)) is not None, expected)
+
+    def test_duplicate_ref_disjoint_pin_numbers(self):
+        from copy import deepcopy
+        other = deepcopy(self.data["components"][0])
+        other["id"] = "second"
+        other["pins"][0]["number"] = "9"
+        self.data["components"].append(other)
+        r = check(self.data, self.design)
+        self.assertTrue(r["pending"])
+        self.assertNotIn("V1.1", r["pins"])
+
+    def test_trace_ambiguous_pages(self):
+        from circuit_sprite.trace import trace_net
+        wires = [wire("a", (0, 0), (1, 0), "P", "A"), wire("b", (1, 0), (2, 0), "Q", "A")]
+        with self.assertRaises(ValueError):
+            trace_net({"wires": wires}, "A", (0, 0), (2, 0))
+
+    def test_allow_floating_types(self):
+        for invalid in [1, [], {}, None, ""]:
+            self.design["allow_floating"] = [invalid]
+            with self.assertRaises(ValueError):
+                check(self.data, self.design)
