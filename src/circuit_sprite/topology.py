@@ -115,6 +115,20 @@ def check(parsed, design):
                 issues.append(dict(kind="open", pins=[start, target], expected=net))
             else:
                 paths.append(dict(pins=[start, target], edges=edges))
+    values = design.get("values", {})
+    if not isinstance(values, dict):
+        raise ValueError("Expected values object")
+    for ref, expected in values.items():
+        matches = [c for c in parsed["components"] if c["attrs"].get("Designator") == ref]
+        if len(matches) != 1 or not matches[0]["attrs"].get("Value"):
+            pending.append(f"Missing or ambiguous value for {ref}")
+            continue
+        part = matches[0]
+        actual = part["attrs"]["Value"]
+        if actual != expected:
+            issues.append(dict(kind="value_mismatch", component=ref, page=part["page"],
+                               id=part["id"], expected=expected, actual=actual,
+                               pins=[n for n in pins if n.startswith(ref + ".")]))
     seen = {}
     for name, net in assigned.items():
         if name not in pins:

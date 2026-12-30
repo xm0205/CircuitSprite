@@ -125,10 +125,10 @@ function entry(id,label,point){
   if(id==="issues")element.className="bad";
   $(id).append(element);
 }
-$("summary").textContent=report.issues.length+" 项拓扑异常";
+$("summary").textContent=report.issues.length+" 项巡检异常";
 for(const issue of report.issues){
   const names=issue.pins||[];
-  const title={floating:"必要引脚悬空",open:"断线",short:"意外并网"}[issue.kind]||issue.kind;
+  const title={floating:"必要引脚悬空",open:"断线",short:"意外并网",value_mismatch:"属性值不符"}[issue.kind]||issue.kind;
   entry("issues",title+" · "+names.join(" / "),names.map(name=>report.pins[name]).find(Boolean));
 }
 for(const path of report.paths)entry("routes",path.pins.join(" — "),report.pins[path.pins[0]]);

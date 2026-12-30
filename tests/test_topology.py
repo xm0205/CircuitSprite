@@ -64,3 +64,26 @@ class AuditTests(unittest.TestCase):
     def test_ambiguous_pins(self):
         self.data["components"].append(self.data["components"][0])
         self.assertTrue(check(self.data, self.design)["pending"])
+
+    def test_real_mutants(self):
+        from tempfile import TemporaryDirectory
+        from circuit_sprite.eda_lab import create
+        with TemporaryDirectory() as folder:
+            for fault, expected in [("open", "open"), ("short", "short"),
+                                    ("resistance", "value_mismatch")]:
+                page = create(ROOT / "examples/led", Path(folder) / fault, fault)
+                report = check(parse_esch2(page), self.design)
+                self.assertIn(expected, [issue["kind"] for issue in report["issues"]])
+
+    def test_eda_pin_measurements(self):
+        from circuit_sprite.symbols import resolve_component
+        from collections import defaultdict
+        for mirror, positions in [
+            (False, [(180, 200), (200, 180), (220, 200), (200, 220)]),
+            (True, [(220, 200), (200, 180), (180, 200), (200, 220)]),
+        ]:
+            for angle, position in zip(range(0, 360, 90), positions):
+                part = dict(attrs={"Symbol": "S"}, x=200, y=200, rotation=angle, isMirror=mirror)
+                symbols = {"S": [("p", {"x": -20, "y": 0})]}
+                pin = resolve_component("P", "R1", part, defaultdict(dict), symbols, [])["pins"][0]
+                self.assertEqual((pin["x"], pin["y"]), position)
