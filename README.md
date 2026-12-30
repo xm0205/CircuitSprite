@@ -6,45 +6,47 @@
 
 本项目聚焦**静态拓扑连通性 + 规则/AI 辅助排障**，**不是**物理 SPICE 电流仿真，不替代实物打板与上电验证。
 
-## 核心架构（双工作空间）
+## 从真实 LED 原理图开始
 
-1. **工作空间 A · 电路精灵（`web/`）**：在原理图底图上叠加轻量 HTML5 Canvas，基于真实导线与拓扑图展示巡检路径、故障定位气泡、AI 大白话诊断与副本安全修复。
-2. **工作空间 B · 精灵实验室（`eval/`）**：自动化故障注入（变异测试）、独立真值回归、策略优化与退化回退、多模型横评（召回率 / 误报率 / 修复成功率 / 耗时）。
-
-## 优先级（P0–P3）
-
-- **P0（保底）**：CLI/接口实测、`.eprj3` 离线解析与坐标读取；精灵走线与故障定位；故障注入实验室与自动评测；AI 对话与诊断建议。
-- **P1（冲奖）**：副本修复、复检与回退；规则/Prompt 策略迭代与多模型横评。
-- **P2 / P3（延后）**：动画精修、知识库扩充、版本对比；简单电路自动生成。
-
-## 目录结构
-
-```text
-circuit-sprite/
-├── README.md
-├── LICENSE
-├── pyproject.toml
-├── docs/
-│   ├── proposal.md          # 立项申请书（基于 4.1.128 实测）
-│   └── cli-probe.md         # 本机 lceda-pro CLI 实测记录
-├── src/circuit_sprite/
-│   ├── cli.py               # 本地 CLI 入口
-│   └── parser.py            # .esch2 / .epcb2 V3 追加日志离线解析器
-├── web/                     # 工作空间 A：HTML5 Canvas 精灵可视化（P0 待建）
-├── kb/                      # 轻量工艺规范知识库（P0 待建）
-├── skills/circuit-sprite/   # Agent Skill 定义（P1 待建）
-├── examples/                # 可复现 .eprj3 示例工程
-├── eval/                    # 工作空间 B：故障注入与批量评测
-└── tests/                   # 最小单测
-```
-
-## 快速开始
+安装 Python 3.11 或更高版本，克隆仓库并在根目录打开 PowerShell。核心功能仅依赖标准库，也可用 `python -m pip install .` 安装。
 
 ```powershell
-# 需 Python 3.11+（开发验证环境：Python 3.13.9）
 $env:PYTHONPATH = "src"
-python -m circuit_sprite inspect examples/minimal_probe/sch/Schematic2/P1.esch2
+python -m circuit_sprite audit examples/led design/led.json
+python -m circuit_sprite.view examples/led design/led.json --svg examples/led/LED.svg --output led.html
 ```
+
+打开 led.html，点击“开始巡检”。正常图有 6 个引脚、3 条路径，issues 和 pending 均为空。可暂停、回放或点击引脚定位。HTML 是本地快照，图纸变化后需重新生成。单页 SVG 须匹配元件位置与属性。
+
+## 三种故障复现
+
+每次创建新目录。已安装专业版并配置 PATH 时，可在 eda_lab 命令末尾追加 --validate。
+
+```powershell
+$env:PYTHONPATH = "src"
+$lab = Join-Path $env:TEMP ("CircuitSprite-" + [guid]::NewGuid())
+foreach ($case in "open","short","resistance") {
+    python -m circuit_sprite.eda_lab examples/led "$lab/$case" $case
+    python -m circuit_sprite audit "$lab/$case" design/led.json
+}
+python -m circuit_sprite.view "$lab/open" design/led.json --svg examples/led/LED.svg --output "$lab/open.html"
+```
+
+| 案例 | 预期结果 |
+| --- | --- |
+| open | R1.2 与 D1.1 不通，D1.1 悬空，回放停在线端 (260, 200) |
+| short | 供电与 LED 阳极意外并网，报告一组 short |
+| resistance | R1 实际属性 3300，独立预期 330，报告 value_mismatch |
+
+[自绘 LED 工程](docs/led.md)和[三种故障的编辑器回读](docs/eda-lab.md)属于同一工程家族。[七类故障实验室](docs/lab.md)使用结构化开发样本，成绩不能外推到未知工程。[副本修复](docs/repair.md)仅支持上述 R1 变异。
+
+## 工具与数据流
+
+- inspect 重放图页日志，解析内嵌符号和引脚。输入工程目录或单个 .esch2 文件。
+- trace 沿指定网络的显式端点追踪。[基线命令](docs/acceptance.md)覆盖可达、断开及无效参数。
+- audit 对照[独立设计要求](design/led.json)。nets 的每组引脚应相连，不同组应隔离。values 比较原始字符串，不换算单位。allow_floating 列出允许悬空的引脚。同页同名导线标签默认相连，跨页需明确声明 `"scopes":{"VCC":"project"}`。尚未自动识别所有层次端口。
+- JSON schema 1 输出 pins、paths、issues、pending。坐标依次为图页、X、Y。标签跳转的 segment_id 为空。electrical 始终是 unverified。
+- [只读 MCP 服务](docs/mcp.md)与[Agent Skill](skills/circuit-sprite/SKILL.md)供宿主助手查询工程。默认不连接外部模型。请勿将私人工程交给云端助手。
 
 ## 开源协议
 
@@ -54,29 +56,14 @@ python -m circuit_sprite inspect examples/minimal_probe/sch/Schematic2/P1.esch2
 
 #嘉立创EDA AI生态热身赛
 
-详见 [目标验收表](docs/acceptance.md)。第一阶段实际 EDA 样例的端点路径追踪、内存断路注入与回归测试，原图不改；最终三份独立 EDA 工程尚待制作。
+详见[目标验收表](docs/acceptance.md)。[比赛官网](https://oshwhub.com/activities/ai-hardware-tool-ecosystem)列出的截止日为 2027 年 2 月 12 日。视频简介也须包含上方完整话题。
 
 ```powershell
 $env:PYTHONPATH = "src"
 python -m unittest discover -s tests -v
 ```
 
-## 安装和三个基线案例
-
-安装 Python 3.11 或更高版本。克隆仓库，在根目录运行 PowerShell。直接加载源码，无第三方运行依赖。
-
-
-
-```powershell
-$env:PYTHONPATH = "src"
-$sample = "examples/minimal_probe/sch/Schematic2/P1.esch2"
-python -m circuit_sprite trace $sample --net NET_PROBE --start 100 100 --end 300 200
-python -m circuit_sprite trace $sample --net NET_PROBE --start 100 100 --end 300 200 --drop-segment 6fb88a9c73b374b4
-python -m circuit_sprite trace $sample --net NOT_A_NET --start 100 100 --end 300 200
-python -m unittest discover -s tests -v
-```
-
-预期：正常可达并返回两段路径；注入断路不可达且原始图纸不变；无效网络明确报错、退出码2。Python 3.11+，无需第三方依赖。
+缺少专业版 CLI 或可选 MCP SDK 时相关测试会跳过，请核对跳过数量。
 
 ## 架构与开发规范
 
