@@ -156,6 +156,8 @@ def check(parsed, design):
     allowed = design.get("allow_floating", [])
     if not isinstance(allowed, list) or any(n in assigned for n in allowed):
         raise ValueError("Allowed floating pins must be separate from required pins")
+    for name in sorted(set(allowed) - pins.keys()):
+        pending.append(f"Unresolved allow_floating pin {name}")
     for name in sorted(set(pins) - assigned.keys() - set(allowed)):
         pending.append(f"No design rule for {name}")
     return dict(schema=1, pins=pins, paths=paths, issues=issues, pending=pending,

@@ -44,6 +44,12 @@ class AuditTests(unittest.TestCase):
         r = check(self.data, self.design)
         self.assertFalse(r["issues"] or r["pending"])
 
+    def test_unknown_floating_pin_needs_review(self):
+        self.design["allow_floating"] = ["Z.1"]
+        report = check(self.data, self.design)
+        self.assertFalse(report["issues"])
+        self.assertEqual(report["pending"], ["Unresolved allow_floating pin Z.1"])
+
     def test_scope(self):
         wires = [wire("a", (0, 0), (1, 0), net="A"),
                  wire("b", (3, 0), (4, 0), net="A"),
