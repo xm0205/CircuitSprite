@@ -34,6 +34,21 @@ class RepairTest(unittest.TestCase):
             adopt(self.source, self.output, digest)
         self.assertFalse(self.output.exists())
 
+    def test_reject_extra_page_after_preview(self):
+        digest = preview(self.source)["sha256"]
+        (self.source / "other.esch2").write_text("extra")
+        with self.assertRaises(ValueError):
+            preview(self.source)
+        with self.assertRaises(ValueError):
+            adopt(self.source, self.output, digest)
+        self.assertFalse(self.output.exists())
+
+    def test_reject_supply_change(self):
+        page = self.source / PAGE
+        page.write_bytes(page.read_bytes().replace(b"3V3", b"5V"))
+        with self.assertRaises(ValueError):
+            preview(self.source)
+
     def test_rollback(self):
         digest = preview(self.source)["sha256"]
         with patch("circuit_sprite.repair.validate", side_effect=ValueError("invalid format")):

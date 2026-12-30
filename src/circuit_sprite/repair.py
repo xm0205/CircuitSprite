@@ -15,12 +15,18 @@ TARGET_OHMS = "330"
 
 
 def preview(source):
+    if {p.relative_to(source) for p in source.rglob("*.esch2")} != {PAGE}:
+        raise ValueError("Expected only the single LED schematic")
     digest = sha256()
     for name in FILES:
         digest.update(sha256((source / name).read_bytes()).digest())
     page = source / PAGE
     records = [r for r in parse_v3_log(page.read_text(encoding="utf-8"))
                if r["doc_type"] == "SCH_PAGE"]
+    supply = [r["data"].get("value") for r in records if r["type"] == "ATTR"
+              and r["data"].get("parentId") == "c0" and r["data"].get("key") == "Value"]
+    if supply != ["3V3"]:
+        raise ValueError("Expected unchanged LED supply 3V3")
     values = [r for r in records if r["type"] == "ATTR"
               and r["data"].get("parentId") == "c1" and r["data"].get("key") == "Value"]
     if (len(values) != 1 or values[0]["id"] != "a9" or values[0]["ticket"] != 91
@@ -34,6 +40,8 @@ def adopt(source, output, approved):
     output = output.absolute()
     if output.exists() or output.is_symlink() or output.resolve().is_relative_to(source.resolve()):
         raise ValueError("Choose a new directory outside the source")
+    if preview(source)["sha256"] != approved:
+        raise ValueError("Source changed or preview digest mismatch")
     with TemporaryDirectory(dir=output.parent) as root:
         copy = Path(root) / "candidate"
         for name in FILES:
