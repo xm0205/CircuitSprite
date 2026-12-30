@@ -21,6 +21,11 @@ h2{font-size:14px;margin:12px 0;color:#59727a}
 .bad{color:#ad371b}
 footer{margin-top:24px}text{font:5px monospace;fill:#193540;text-anchor:middle}
 @media(max-width:740px){main{display:block}aside{border:0;padding:0 0 16px}svg{height:35vh}}
+.wisp{filter:drop-shadow(0 0 1.8px #ff562c70);animation:hovering 2.6s ease-in-out infinite}
+.spark{animation:sparks 1.85s ease-out infinite}
+@keyframes hovering{0%,100%{transform:translateY(1px)}50%{transform:translateY(-1.2px)}}
+@keyframes sparks{0%{opacity:0}25%{opacity:1}100%{opacity:0;transform:translate(-2px,-19px)}}
+@media(prefers-reduced-motion:reduce){.wisp,.spark{animation:none}.spark{opacity:0}}
 </style>
 <header><h1>电路精灵 <small> CircuitSprite</small></h1><label>图页 <select id="pages"></select></label></header>
 <main>
@@ -34,7 +39,7 @@ footer{margin-top:24px}text{font:5px monospace;fill:#193540;text-anchor:middle}
 <script type="application/json" id="data">__DATA__</script>
 <script>
 "use strict";
-const {wires,parts,report,background}=JSON.parse(document.querySelector("#data").textContent);
+const {wires,parts,report,background,wisp}=JSON.parse(document.querySelector("#data").textContent);
 const $=id=>document.getElementById(id);
 const board=$("board"),pages=$("pages"),play=$("play"),statusText=$("status");
 const pins=Object.entries(report.pins);
@@ -44,7 +49,7 @@ const stub=report.issues.find(i=>i.stub)?.stub;
 if(stub)steps.push(stub);
 const pageIds=new Set([...wires.map(w=>w.page),...pins.map(([,p])=>p[0])]);
 for(const id of pageIds) pages.add(new Option(id,id));
-let marker,frame=null,index=0,progress=0,last=0;
+let lastSpark=0,marker,frame=null,index=0,progress=0,last=0;
 function shape(tag,attrs,text=""){
   const node=document.createElementNS("http://www.w3.org/2000/svg",tag);
   for(const [key,val] of Object.entries(attrs))node.setAttribute(key,val);
@@ -91,11 +96,14 @@ function draw(){
   if(!points.length)points.push([0,0]);
   const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
   const x=Math.min(...xs),y=Math.min(...ys);
-  board.setAttribute("viewBox",[x-30,y-32,Math.max(...xs)-x+60,Math.max(...ys)-y+60].join(" "));
+  board.setAttribute("viewBox",[x-30,y-45,Math.max(...xs)-x+60,Math.max(...ys)-y+75].join(" "));
   marker=shape("g",{"pointer-events":"none"});
-  marker.append(shape("path",{d:"M0 0V-5M0 -14V-17",stroke:"#183e49"}),shape("circle",{cy:-17,r:1.4,fill:"#ec9424"}),
-    shape("rect",{x:-6,y:-14,width:12,height:9,rx:4,fill:"#173d47"}),
-    shape("path",{d:"M-2 -11v3M2 -11v3",stroke:"#9dffdf","stroke-width":1.4}));
+  marker.append(shape("circle",{r:1.9,fill:"#fff4c4",stroke:"#eb3930","stroke-width":.9}),
+    shape("image",{class:"wisp",x:-13,y:-36,width:26,height:26,href:"data:image/png;base64,"+wisp}));
+  for(let i=0;i<5;i++){
+    marker.append(shape("circle",{class:"spark",cx:[-8,4,-3,9,0][i],cy:-12,r:i%2?.55:.8,
+      fill:i%2?"#f54b39":"#eda122",style:"animation-delay:"+(-i*.37)+"s"}));
+  }
   move([page,points[0][0],-points[0][1]]);
 }
 function tick(now){
@@ -104,6 +112,11 @@ function tick(now){
   progress=Math.min(1,progress+(now-last)/Math.max(400,Math.hypot(dx,dy)*24));
   last=now;
   move([page,x+dx*progress,y+dy*progress]);
+  if(now-lastSpark>75&&!matchMedia("(prefers-reduced-motion: reduce)").matches){
+    lastSpark=now;
+    const dust=shape("circle",{cx:x+dx*progress,cy:-y-dy*progress-12,r:.75,fill:"#ff8442","pointer-events":"none"});
+    dust.animate([{opacity:.8},{opacity:0,transform:"translateY(-5px)"}],480).onfinish=()=>dust.remove();
+  }
   statusText.textContent="线段 "+edge.segment_id+" · "+(index+1)+" / "+steps.length;
   if(progress===1){
     index++;progress=0;

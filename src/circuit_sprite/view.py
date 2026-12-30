@@ -36,6 +36,7 @@ def render(parsed, design, svg=None):
             raise ValueError("Use one page per SVG")
         data["background"] = symbol_layer(svg)
     template = Path(__file__).with_name("web") / "view.html"
+    data["wisp"] = b64encode(template.with_name("wisp.png").read_bytes()).decode("ascii")
     payload = json.dumps(data, allow_nan=False).replace("<", r"\u003c")
     return template.read_text(encoding="utf-8").replace("__DATA__", payload)
 

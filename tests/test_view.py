@@ -19,6 +19,7 @@ class ViewTests(unittest.TestCase):
         html = render(parsed, design, source / "LED.svg")
         self.assertNotIn("</script><script>alert(1)", html)
         payload = json.loads(html.split('id="data">')[1].split("</script>")[0])
+        self.assertTrue(payload["wisp"].startswith("iVBORw0KGgo"))
         self.assertIn("image", payload["background"])
         self.assertIn({"kind": "open", "pins": ["R1.2", "D1.1"], "expected": "anode"},
                       payload["report"]["issues"])
