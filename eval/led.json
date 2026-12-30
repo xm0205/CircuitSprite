@@ -1,0 +1,20 @@
+{
+  "split": "dev",
+  "design": {
+    "nets": [["VCC", "R1.1", "C1.1"], ["R1.2", "D1.A"], ["D1.K", "GND", "C1.2"]],
+    "required": ["R1", "D1"],
+    "decoupling": "C1",
+    "resistor": "R1",
+    "ohms": [300, 360],
+    "diode": "D1",
+    "packages": {"R1": "0603", "D1": "0805", "C1": "0603"}
+  },
+  "circuit": {
+    "parts": {
+      "R1": {"package": "0603", "ohms": 330},
+      "D1": {"package": "0805"},
+      "C1": {"package": "0603", "nF": 100}
+    },
+    "links": [["VCC", "R1.1"], ["VCC", "C1.1"], ["R1.2", "D1.A"], ["D1.K", "GND"], ["GND", "C1.2"]]
+  }
+}
