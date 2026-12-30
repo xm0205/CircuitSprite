@@ -16,3 +16,6 @@ circuit-sprite = "circuit_sprite.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+circuit_sprite = ["web/*.html"]

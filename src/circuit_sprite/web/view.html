@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>电路精灵 · 拓扑巡检</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:1260px;padding:4vw;color:#193540;font:15px/1.6 system-ui,sans-serif;background:#f9fbfa}
+header,nav,footer{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+header{justify-content:space-between}
+h1{font-size:24px;margin:0} small,footer,select{color:#59727a;font-size:13px}
+main{margin:26px 0;display:grid;grid-template-columns:minmax(0,1fr) 260px;border-block:1px solid #c7d5d5}
+svg{width:100%;height:55vh;min-height:280px;background:radial-gradient(#d9e6e4 .8px,transparent 1px) 0 0/18px 18px}
+aside{padding:18px 0 18px 20px;border-left:1px solid #c7d5d5;overflow-wrap:anywhere}
+button,select{font:inherit;cursor:pointer;border:1px solid #bacdca;border-radius:5px;background:white;padding:7px 14px;color:inherit}
+button:hover{border-color:#006b63}button:disabled{opacity:.5;cursor:default}
+#play{background:#036e64;color:white;border-color:transparent}
+aside button{display:block;text-align:left;width:100%;border:0;background:none;padding:5px 0}
+aside button:hover{text-decoration:underline}
+h2{font-size:14px;margin:12px 0;color:#59727a}
+.bad{color:#ad371b}
+footer{margin-top:24px}text{font:5px monospace;fill:#193540;text-anchor:middle}
+@media(max-width:740px){main{display:block}aside{border:0;padding:0 0 16px}svg{height:35vh}}
+</style>
+<header><h1>电路精灵 <small> CircuitSprite</small></h1><label>图页 <select id="pages"></select></label></header>
+<main>
+<svg role="img" aria-label="导线与引脚坐标图" id="board"></svg>
+<aside><strong id="summary"></strong><div id="issues"></div>
+<h2>巡检路径</h2><div id="routes"></div>
+<h2>待确认</h2><div id="pending"></div></aside>
+</main>
+<nav><button id="play">开始巡检</button><button id="restart">回放</button><output id="status" aria-live="polite"></output></nav>
+<footer>按原理图坐标绘制。点击位号或引脚定位。断线标记指向受影响引脚，具体断点需核实。拓扑可达不代表电路功能正常。</footer>
+<script type="application/json" id="data">__DATA__</script>
+<script>
+"use strict";
+const {wires,parts,report,background}=JSON.parse(document.querySelector("#data").textContent);
+const $=id=>document.getElementById(id);
+const board=$("board"),pages=$("pages"),play=$("play"),statusText=$("status");
+const pins=Object.entries(report.pins);
+const affected=new Set(report.issues.flatMap(issue=>issue.pins||[]));
+const steps=report.paths.flatMap(path=>path.edges.filter(e=>e.segment_id!=null));
+const pageIds=new Set([...wires.map(w=>w.page),...pins.map(([,p])=>p[0])]);
+for(const id of pageIds) pages.add(new Option(id,id));
+let marker,frame=null,index=0,progress=0,last=0;
+function shape(tag,attrs,text=""){
+  const node=document.createElementNS("http://www.w3.org/2000/svg",tag);
+  for(const [key,val] of Object.entries(attrs))node.setAttribute(key,val);
+  node.textContent=text;
+  board.append(node);
+  return node;
+}
+function move([page,x,y]){
+  if(pages.value!==page){pages.value=page;draw()}
+  marker.setAttribute("transform","translate("+x+" "+(-y)+")");
+}
+function pause(){
+  cancelAnimationFrame(frame);frame=null;play.textContent="继续巡检";
+}
+function locate(point,label){
+  pause();move(point);statusText.textContent=label;
+}
+function draw(){
+  board.replaceChildren();
+  const page=pages.value;
+  const points=[];
+  if(background){
+    const [x,y,width,height]=background.bounds;
+    shape("image",{x,y,width,height,href:"data:image/svg+xml;base64,"+background.image});
+  }
+  for(const wire of wires.filter(w=>w.page===page)){
+    for(const s of wire.segments){
+      points.push([s.startX,-s.startY],[s.endX,-s.endY]);
+      const line=shape("line",{x1:s.startX,y1:-s.startY,x2:s.endX,y2:-s.endY,stroke:"#02766a","stroke-width":1.2});
+      line.append(shape("title",{},(wire.net||"未命名")+" · "+s.id));
+    }
+  }
+  for(const [name,p] of pins.filter(([,p])=>p[0]===page)){
+    const [,x,y]=p;
+    points.push([x,-y]);
+    const node=shape("circle",{cx:x,cy:-y,r:affected.has(name)?3:1.6,fill:affected.has(name)?"#cf4826":"#02685e",cursor:"pointer"});
+    node.onclick=()=>locate(p,name);
+    shape("text",{x,y:11-y},name);
+  }
+  for(const c of parts.filter(c=>c.page===page)){
+    points.push([c.x,-c.y]);
+    shape("text",{x:c.x,y:-c.y-18,opacity:background?0:1,cursor:"pointer"},c.ref).onclick=()=>locate([page,c.x,c.y],c.ref);
+  }
+  if(!points.length)points.push([0,0]);
+  const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
+  const x=Math.min(...xs),y=Math.min(...ys);
+  board.setAttribute("viewBox",[x-30,y-32,Math.max(...xs)-x+60,Math.max(...ys)-y+60].join(" "));
+  marker=shape("g",{"pointer-events":"none"});
+  marker.append(shape("path",{d:"M0 0V-5M0 -14V-17",stroke:"#183e49"}),shape("circle",{cy:-17,r:1.4,fill:"#ec9424"}),
+    shape("rect",{x:-6,y:-14,width:12,height:9,rx:4,fill:"#173d47"}),
+    shape("path",{d:"M-2 -11v3M2 -11v3",stroke:"#9dffdf","stroke-width":1.4}));
+  move([page,points[0][0],-points[0][1]]);
+}
+function tick(now){
+  const edge=steps[index];
+  const [page,x,y]=edge.start,dx=edge.end[1]-x,dy=edge.end[2]-y;
+  progress=Math.min(1,progress+(now-last)/Math.max(400,Math.hypot(dx,dy)*24));
+  last=now;
+  move([page,x+dx*progress,y+dy*progress]);
+  statusText.textContent="线段 "+edge.segment_id+" · "+(index+1)+" / "+steps.length;
+  if(progress===1){
+    index++;progress=0;
+    if(index===steps.length){
+      pause();play.textContent="重新巡检";statusText.textContent="路径回放完成";
+      const first=pins.find(([name])=>affected.has(name));
+      if(first){move(first[1]);statusText.textContent+=" · 请检查 "+first[0]}
+      return;
+    }
+  }
+  frame=requestAnimationFrame(tick);
+}
+function start(){
+  if(index===steps.length)index=0;
+  last=performance.now();play.textContent="暂停";frame=requestAnimationFrame(tick);
+}
+function entry(id,label,point){
+  const element=document.createElement(point?"button":"div");
+  element.textContent=label;
+  if(point)element.onclick=()=>locate(point,label);
+  if(id==="issues")element.className="bad";
+  $(id).append(element);
+}
+$("summary").textContent=report.issues.length+" 项拓扑异常";
+for(const issue of report.issues){
+  const names=issue.pins||[];
+  const title={floating:"必要引脚悬空",open:"断线",short:"意外并网"}[issue.kind]||issue.kind;
+  entry("issues",title+" · "+names.join(" / "),names.map(name=>report.pins[name]).find(Boolean));
+}
+for(const path of report.paths)entry("routes",path.pins.join(" — "),report.pins[path.pins[0]]);
+for(const note of report.pending)entry("pending",note);
+if(!report.pending.length)entry("pending","无额外提示");
+play.onclick=()=>frame===null?start():pause();
+$("restart").onclick=()=>{pause();index=progress=0;start()};
+pages.onchange=()=>{pause();draw();statusText.textContent=pages.value};
+draw();
+if(!steps.length){play.disabled=$("restart").disabled=true;statusText.textContent="无可回放线段"}
+else move(steps[0].start);
+</script>
+</html>
