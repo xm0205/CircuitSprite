@@ -26,10 +26,10 @@ def resolve_component(page, rid, data, attrs, symbols, warnings):
         if part and pin.get("partId") and pin["partId"] != part:
             continue
         x, y = pin["x"], pin["y"]
-        if mirror:
-            x = -x
         for _ in range(int(rotation // 90)):
             x, y = -y, x
+        if mirror:
+            x = -x
         properties = attrs["SYMBOL", symbol, pid]
         component["pins"].append({
             "id": pid, "number": properties.get("Pin Number"),

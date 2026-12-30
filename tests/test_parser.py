@@ -47,5 +47,5 @@ class ParserTests(unittest.TestCase):
             path.write_text(log)
             parsed = parse_esch2(path)
         pin, = parsed["components"][0]["pins"]
-        self.assertEqual((pin["number"], pin["x"], pin["y"]), ("1", 96, 47))
+        self.assertEqual((pin["number"], pin["x"], pin["y"]), ("1", 104, 53))
         self.assertIn("unknown", parsed["warnings"][0])
