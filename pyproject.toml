@@ -19,3 +19,6 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 circuit_sprite = ["web/*.html"]
+
+[project.optional-dependencies]
+mcp = ["mcp>=1.12,<2"]
