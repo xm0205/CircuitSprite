@@ -27,7 +27,20 @@ def main(argv: list[str] | None = None) -> int:
     p_trace.add_argument("--end", type=float, nargs=2, required=True)
     p_trace.add_argument("--drop-segment", help="仅在内存中移除一个线段，不改源文件")
 
+    audit = sub.add_parser("audit", help="对照独立设计要求检查连接")
+    audit.add_argument("path", type=Path)
+    audit.add_argument("design", type=Path)
     args = parser.parse_args(argv)
+    if args.command == "audit":
+        from .parser import parse_esch2
+        from .topology import check
+        try:
+            design = json.loads(args.design.read_text(encoding="utf-8-sig"))
+            result = check(parse_esch2(args.path), design)
+        except (ValueError, OSError, KeyError, TypeError) as exc:
+            parser.error(str(exc))
+        print(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False))
+        return 0
     if args.command == "trace":
         from .parser import parse_esch2
         from .trace import trace_net

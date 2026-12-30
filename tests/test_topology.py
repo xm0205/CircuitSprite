@@ -1,0 +1,66 @@
+import json
+import unittest
+from pathlib import Path
+
+from circuit_sprite.parser import parse_esch2
+from circuit_sprite.topology import build_graph, check, route
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def wire(uid, a, b, page="P", net=None):
+    return dict(page=page, id=uid, net=net, segments=[
+        dict(id=uid, startX=a[0], startY=a[1], endX=b[0], endY=b[1])])
+
+
+class AuditTests(unittest.TestCase):
+    def setUp(self):
+        self.data = parse_esch2(ROOT / "examples/led")
+        self.design = json.loads((ROOT / "design/led.json").read_bytes())
+
+    def test_led(self):
+        r = check(self.data, self.design)
+        self.assertFalse(r["issues"] or r["pending"])
+        self.assertEqual([p["edges"][0]["segment_id"] for p in r["paths"]], ["l0", "l1", "l2"])
+        self.assertEqual(r["electrical"], "unverified")
+
+    def test_open_and_required_pins(self):
+        self.data["wires"].pop(1)
+        r = check(self.data, self.design)
+        self.assertEqual([i["kind"] for i in r["issues"]], ["floating", "floating", "open"])
+        self.assertEqual(r["issues"][-1]["pins"], ["R1.2", "D1.1"])
+
+    def test_short_despite_different_labels(self):
+        page = self.data["wires"][0]["page"]
+        self.data["wires"].append(wire("bridge", (180, 200), (220, 200), page))
+        r = check(self.data, self.design)
+        self.assertEqual(r["issues"][0]["kind"], "short")
+        self.assertIn("bridge", [e["segment_id"] for e in r["issues"][0]["edges"]])
+
+    def test_allowed_floating(self):
+        self.data["components"][0]["pins"].append(dict(number="2", x=0, y=0))
+        self.design["allow_floating"] = ["V1.2"]
+        r = check(self.data, self.design)
+        self.assertFalse(r["issues"] or r["pending"])
+
+    def test_scope(self):
+        wires = [wire("a", (0, 0), (1, 0), net="A"),
+                 wire("b", (3, 0), (4, 0), net="A"),
+                 wire("c", (0, 0), (1, 0), "Q", "A")]
+        g = build_graph(wires, set(), {})
+        self.assertEqual(route(g, ("P", 0, 0), ("P", 3, 0))[0]["label"], "A")
+        self.assertIsNone(route(g, ("P", 0, 0), ("Q", 0, 0)))
+        g = build_graph(wires, set(), {"A": "project"})
+        self.assertIsNone(route(g, ("P", 0, 0), ("Q", 0, 0))[0]["segment_id"])
+
+    def test_crossing_and_branches(self):
+        wires = [wire("h", (0, 0), (10, 0)), wire("v", (5, -2), (5, 2)),
+                 wire("a", (2, 0), (2, 2)), wire("b", (8, 0), (8, -2))]
+        g = build_graph(wires, set(), {})
+        self.assertIsNone(route(g, ("P", 0, 0), ("P", 5, 2)))
+        path = route(g, ("P", 2, 2), ("P", 8, -2))
+        self.assertEqual([e["segment_id"] for e in path], ["a", "h", "b"])
+
+    def test_ambiguous_pins(self):
+        self.data["components"].append(self.data["components"][0])
+        self.assertTrue(check(self.data, self.design)["pending"])
